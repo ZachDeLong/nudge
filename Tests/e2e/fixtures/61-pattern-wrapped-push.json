@@ -1,0 +1,37 @@
+{
+  "description": "a push behind a wrapper and a git option still matches Bash(git push:*)",
+  "patterns": [
+    "Bash(git push:*)"
+  ],
+  "payload": {
+    "session_id": "3f6c1e0a-5b7d-4a2e-9c41-8d2f6b1e7a90",
+    "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-api/3f6c1e0a-5b7d-4a2e-9c41-8d2f6b1e7a90.jsonl",
+    "cwd": "/Users/dev/code/api",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cd /Users/dev/code && timeout 60 git -C api push origin main",
+      "description": "Push main to origin"
+    },
+    "tool_use_id": "toolu_01A1b2C3d4E5f6G7h8J9k0"
+  },
+  "expectPrompt": {
+    "kind": null,
+    "tool": "Bash",
+    "cwd": "/Users/dev/code/api",
+    "sessionId": "3f6c1e0a-5b7d-4a2e-9c41-8d2f6b1e7a90",
+    "permissionMode": "default",
+    "command": "cd /Users/dev/code && timeout 60 git -C api push origin main",
+    "matchedPattern": "Bash(git push:*)"
+  },
+  "respond": "deny",
+  "expectStdout": {
+    "hookSpecificOutput": {
+      "hookEventName": "PreToolUse",
+      "permissionDecision": "deny",
+      "permissionDecisionReason": "The user denied this in Nudge."
+    }
+  },
+  "expectExit": 0
+}

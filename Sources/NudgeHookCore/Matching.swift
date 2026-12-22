@@ -144,6 +144,7 @@ private func scanBashCommand(_ command: String) -> (segments: [String], textBodi
     var inSingle = false
     var inDouble = false
     var inBacktick = false
+    var sawUnclosedSubstitution = false
     var dollarParenDepth = 0
     var arithDepth = 0       // tracks $(( ... )) so its inner && doesn't split
     var subshellDepth = 0    // tracks (cmd; cmd) — keep as one segment for peeling
@@ -268,6 +269,16 @@ private func scanBashCommand(_ command: String) -> (segments: [String], textBodi
             continue
         }
         if inDouble {
+            // A substitution has its own quotes: a `"` in a heredoc message
+            // (`-m "$(cat <<'EOF' …)"`) must not end this string.
+            if c == "$", !sawUnclosedSubstitution, command[i...].hasPrefix("$("), !command[i...].hasPrefix("$((") {
+                if let end = closingParen(in: command, from: command.index(i, offsetBy: 2)) {
+                    current.append(contentsOf: command[i...end])
+                    i = command.index(after: end)
+                    continue
+                }
+                sawUnclosedSubstitution = true // don't rescan the rest for each one
+            }
             current.append(c)
             if c == "\"" { inDouble = false }
             i = command.index(after: i)
@@ -447,33 +458,17 @@ private func scanBashCommand(_ command: String) -> (segments: [String], textBodi
 }
 
 /// Returns prefix/exact match candidates for a Bash target — top-level segments
-/// from `splitBashCommand`, plus the contents of any subshell `(...)` or brace
-/// group `{...;}` wrappers. So `(rm -rf foo); ls` yields `["(rm -rf foo)",
+/// from `splitBashCommand`, plus the commands inside them: subshell `(...)` and
+/// brace `{...;}` groups, and whatever a wrapper, substitution or option hides
+/// (see `unwrappedCommands`). So `(rm -rf foo); ls` yields `["(rm -rf foo)",
 /// "rm -rf foo", "ls"]`, letting `Bash(rm:*)` match the wrapped destructive
 /// call instead of being silently bypassed.
 public func bashCandidates(for target: String) -> [String] {
-    let segments = splitBashCommand(target)
-    var out: [String] = []
-    for seg in segments {
-        out.append(seg)
-        let trimmed = seg.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 2 else { continue }
-        let first = trimmed.first!
-        let last = trimmed.last!
-        let isParen = first == "(" && last == ")"
-        let isBrace = first == "{" && last == "}"
-        if isParen || isBrace {
-            var inner = String(trimmed.dropFirst().dropLast())
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if inner.hasSuffix(";") {
-                inner = String(inner.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            if !inner.isEmpty {
-                out.append(contentsOf: bashCandidates(for: inner))
-            }
-        }
-    }
-    return out
+    bashCandidates(for: target, depth: 0)
+}
+
+func bashCandidates(for target: String, depth: Int) -> [String] {
+    splitBashCommand(target).flatMap { [$0] + unwrappedCommands(in: $0, depth: depth) }
 }
 
 /// Normalizes a bash command for infix substring search so superficial syntax
