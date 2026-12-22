@@ -61,7 +61,7 @@ for name in "${NAMES[@]}"; do
     echo "  ✓ Linked $DEST/$name → $target"
 done
 
-if ! echo ":$PATH:" | grep -q ":$DEST:"; then
+if [[ ":$PATH:" != *":$DEST:"* ]]; then
     echo "  ⚠ $DEST is not in your PATH. Add it to your shell rc:"
     echo "      export PATH=\"$DEST:\$PATH\""
 fi

@@ -437,6 +437,69 @@ expect(
     "Bash(rm:*)",
     "match: a heredoc fed to sh fires"
 )
+// Commands behind a wrapper, an option, a keyword or a substitution.
+do {
+    let hidden = ["Bash(git push:*)", "Bash(rm:*)"]
+    let push = [
+        "timeout 60 git push", "timeout -k 5 60 git push origin main", "cd /r && timeout 60 git push 2>&1 | tail -3",
+        "git -C /r push origin main", "git -C \"/my repo\" push", "git -c user.name=x --no-pager push",
+        "FOO=1 git push", "FOO=\"a b\" BAR=$(date) git push", "env FOO=1 git push", "nice -n 5 git push",
+        "/usr/bin/git push", "'git' push", "! git push", "if true; then git push; fi",
+        "while true; do git push; done", "if git push; then echo ok; fi",
+        "bash -c 'git push'", "bash -lc \"cd /r && git push\"", "bash -o pipefail -c 'git push'", "eval 'git push'",
+        "sudo bash -c 'timeout 5 git -C /r push'",
+        "echo $(git push)", "echo \"done: $(git push 2>&1)\"", "out=$(git push 2>&1); echo $out", "echo `git push`",
+        "diff <(git push) x", "echo $(echo $(git push))", "echo $((1 + $(git push)))",
+        "(git push) > log", "{ git push; } 2>&1", "if (git push); then ls; fi",
+        "git commit -m \"$(cat <<'EOF'\nFit a 5\" panel, don't clip :)\nEOF\n)\" && git push",
+    ]
+    for c in push {
+        expect(matchedPattern(toolName: "Bash", target: c, patterns: hidden), "Bash(git push:*)", "unwrap: \(c)")
+    }
+    let rm = [
+        "sudo rm -rf x", "sudo -u bob rm x", "for f in a b; do rm -rf $f; done", "find . -name x | xargs rm -rf",
+        "ls | xargs -0 -n 1 rm", "ls | xargs -I {} rm {}", "find . -name '*.o' -exec rm {} \\;", "/bin/rm x",
+    ]
+    for c in rm {
+        expect(matchedPattern(toolName: "Bash", target: c, patterns: hidden), "Bash(rm:*)", "unwrap: \(c)")
+    }
+    // Text that only mentions a command, and commands that aren't it.
+    let quiet = [
+        "echo 'git push'", "echo \"git push\"", "echo '$(git push)'", "echo \\$(git push)x", "grep -rn 'git push' .",
+        "git commit -m 'sudo rm it, then git push'", "git -C /r stash push", "git stash push", "git -C push status",
+        "git log --grep push", "command -v rm", "timeout 60 npm run push", "find . -name rm", "bash rm.sh", "xargs", "sudo", "git -C",
+        "git commit -m \"$(cat <<'EOF'\nDon't rm it :)\n\nrm the old path (see `git push`)\nEOF\n)\"",
+        "python3 <<'EOF'\nos.system('git push')\nEOF",
+    ]
+    for c in quiet {
+        expectNil(matchedPattern(toolName: "Bash", target: c, patterns: hidden), "unwrap: stays quiet for \(c)")
+    }
+    // Long or lopsided input must stay fast: this runs on every tool call.
+    let began = Date()
+    for c in [String(repeating: "$(", count: 5000), String(repeating: "(", count: 5000), String(repeating: "{ ", count: 5000),
+              String(repeating: "bash -c \"", count: 2000), "echo " + String(repeating: "word ", count: 20000),
+              String(repeating: "echo \"$(cat x)\"; ", count: 3000)] {
+        _ = matchedPattern(toolName: "Bash", target: c, patterns: hidden)
+    }
+    let took = Date().timeIntervalSince(began)
+    expect(took < 5, true, "unwrap: stress inputs finish quickly")
+
+    // Random shell-ish text: a crash here would end the hook without an
+    // answer, and the call would run unasked.
+    let pieces = ["git", "push", "rm", "-C", "-c", "-", "--", "sudo", "timeout", "60", "bash", "eval", "xargs", "find", "-exec",
+                  "then", "do", "!", "A=1", "=", " ", " ", " ", "\t", "\n", "\r\n", "'", "\"", "`", "\\", "$", "$(", "$((", "(", ")", "))",
+                  "{", "}", "<<EOF", "<<-'E'", "<<", "<<<", "<(", "EOF", "E", ";", "&&", "|", "&", ">", "#", "/", "é", "👍🏽"]
+    var seed: UInt64 = 42
+    for _ in 0..<20_000 {
+        var text = ""
+        for _ in 0..<24 {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            text += pieces[Int((seed >> 33) % UInt64(pieces.count))]
+        }
+        _ = matchedPattern(toolName: "Bash", target: text, patterns: hidden)
+    }
+    expect(true, true, "unwrap: random input doesn't crash")
+}
 // A quoted newline is still just text — no phantom segment, no false prompt.
 expectNil(
     matchedPattern(toolName: "Bash", target: "echo 'safe\nrm -rf foo'", patterns: patterns),

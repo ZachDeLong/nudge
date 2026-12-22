@@ -46,10 +46,10 @@ let event = AgentHookEvent(
     transcriptPath: string(inputJSON["transcript_path"]),
     permissionMode: string(inputJSON["permission_mode"]),
     toolName: string(inputJSON["tool_name"]),
-    toolSummary: summarizeTool(name: string(inputJSON["tool_name"]), input: toolInput),
+    toolSummary: clipped(summarizeTool(name: string(inputJSON["tool_name"]), input: toolInput)),
     promptPreview: preview(string(inputJSON["prompt"])),
-    message: string(inputJSON["message"]),
-    error: string(inputJSON["error"]) ?? string(inputJSON["error_details"]),
+    message: clipped(string(inputJSON["message"])),
+    error: clipped(string(inputJSON["error"]) ?? string(inputJSON["error_details"])),
     callKey: callKey,
     subagentID: string(inputJSON["agent_id"]),
     agent: agent == .claude ? nil : agent.rawValue
@@ -131,6 +131,14 @@ private func string(_ value: Any?) -> String? {
     default:
         return nil
     }
+}
+
+/// A failed command's error can hold all of its output. The app refuses events
+/// over 32 KB, and a refused PostToolUseFailure leaves the prompt you already
+/// answered in the menu bar.
+private func clipped(_ value: String?, limit: Int = 2000) -> String? {
+    guard let value, value.count > limit else { return value }
+    return String(value.prefix(limit)) + "…"
 }
 
 private func preview(_ value: String?, limit: Int = 140) -> String? {

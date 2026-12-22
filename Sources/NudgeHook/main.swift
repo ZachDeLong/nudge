@@ -89,7 +89,7 @@ case .preToolUse:
     let target: String
     switch family(for: toolName) {
     case .bash: target = toolInput["command"] as? String ?? ""
-    case .path: target = toolInput["file_path"] as? String ?? ""
+    case .path: target = displayTarget(toolName: toolName, input: toolInput) // NotebookEdit has its own key
     case .mcp: target = mcpMatchTarget(for: toolName) ?? ""
     case .unknown: exit(0)
     }
